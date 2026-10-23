@@ -11,52 +11,40 @@ Collaborative editing uses the `@syncfusion/ej2-collaborator` package together w
 ```cshtml
 @using Syncfusion.EJ2
 @using Syncfusion.EJ2.Spreadsheet
-
 <script>
     var module =
         ej.spreadsheet.CollaborativeEditing ||
         ej.spreadsheet.CollaborativeEditingHandler;
-
     ej.spreadsheet.Spreadsheet.Inject(
         module
     );
 </script>
-
 @Html.EJS().Spreadsheet("spreadsheet")
     .EnableCollaborativeEditing(true)
     .Created("createdHandler")
     .ActionComplete("actionCompleteHandler")
     .Render()
-
 <script>
-
     var collaborationServiceUrl =
         '<your-collaboration-service-url>';
-
     var collaborationRoomName =
         new URL(window.location.href)
             .searchParams.get('id') ||
         'sample-room';
-
     var collaborationAdapter;
     var collaborationClient;
-
     async function createdHandler() {
-
         var currentUser = 'John';
-
         collaborationAdapter =
             new SpreadsheetEditorAdapter(
                 this,
                 collaborationServiceUrl,
                 currentUser
             );
-
         await collaborationAdapter.loadFromServer(
             'Sample',
             collaborationRoomName
         );
-
         collaborationClient =
             new ej.collaborator.CollaborationClient(
                 collaborationAdapter,
@@ -64,19 +52,16 @@ Collaborative editing uses the `@syncfusion/ej2-collaborator` package together w
                     serviceUrl:
                         collaborationServiceUrl,
                     connectionType:
-                        'signalr',
+                        'websocket',
                     currentUser:
                         currentUser
                 }
             );
-
         await collaborationClient.joinRoomAsync(
             collaborationRoomName
         );
     }
-
     function actionCompleteHandler(args) {
-
         if (
             collaborationAdapter &&
             collaborationClient
@@ -85,7 +70,6 @@ Collaborative editing uses the `@syncfusion/ej2-collaborator` package together w
                 .sendActionToServer(args);
         }
     }
-
 </script>
 ```
 
@@ -156,7 +140,6 @@ Create the `SpreadsheetEditorAdapter.js` file.
 
 ```javascript
 class SpreadsheetEditorAdapter {
-
     constructor(
         spreadsheet,
         serviceUrl,
@@ -170,7 +153,6 @@ class SpreadsheetEditorAdapter {
         this.currentUser = currentUser;
         this.currentRoomName = '';
     }
-
     async loadFromServer(
         fileName,
         roomName
@@ -191,20 +173,16 @@ class SpreadsheetEditorAdapter {
                     })
                 }
             );
-
         if (!response.ok) {
             throw new Error(
                 'Failed to load the workbook.'
             );
         }
-
         const data =
             JSON.parse(
                 await response.text()
             );
-
         this.currentRoomName = roomName;
-
         this.spreadsheet
             .collaborativeEditingModule
             .updateRoomInfo(
@@ -213,20 +191,16 @@ class SpreadsheetEditorAdapter {
                 this.serviceUrl +
                 'api/CollaborativeEditing/'
             );
-
         this.spreadsheet
             .collaborativeEditingModule
             .setLocalUser(
                 this.currentUser
             );
-
         this.spreadsheet.openFromJson({
             file: data.sfdt
         });
     }
-
     sendActionToServer(action) {
-
         if (action) {
             this.spreadsheet
                 .collaborativeEditingModule
@@ -235,12 +209,10 @@ class SpreadsheetEditorAdapter {
                 );
         }
     }
-
     applyRemoteAction(
         action,
         data
     ) {
-
         if (data) {
             this.spreadsheet
                 .collaborativeEditingModule
@@ -324,7 +296,6 @@ collaborationClient =
 
 ```javascript
 function actionCompleteHandler(args) {
-
     if (
         collaborationAdapter &&
         collaborationClient
@@ -387,118 +358,561 @@ After joining the room, supported local actions are sent through `actionComplete
 
 ## Server Configuration
 
-Collaborative editing requires an ASP.NET Core Collaboration Server, Redis cache, and SignalR or WebSocket transport.
+Collaborative editing for ASP.NET MVC requires the Syncfusion Collaboration Server, Redis, and WebSocket transport. Configure the client with `connectionType: 'websocket'`.
 
-### Redis Configuration
+### Install server packages
 
-Add the Redis connection string to `appsettings.json`.
+Install these packages in the ASP.NET MVC project:
 
-```json
-{
-  "ConnectionStrings": {
-    "Redis": "[REDIS_CONNECTION_STRING]"
-  }
-}
+```powershell
+Install-Package Syncfusion.Collaborator.Server.AspNet.Mvc
+Install-Package Syncfusion.EJ2.Spreadsheet.AspNet.Mvc5
 ```
 
-### Collaboration Server Registration
+`Syncfusion.EJ2.Spreadsheet.AspNet.Mvc5` provides the Spreadsheet workbook APIs used by the import and save endpoints. Keep the Syncfusion packages on compatible versions.
 
-Configure the Collaboration Server and SpreadsheetEditor adapter.
+### Register the Collaboration Server (Global.asax.cs)
 
-```csharp
-using Syncfusion.Collaboration.Core.Extensions;
-using Syncfusion.Collaboration.Core.Interfaces;
-
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddCollaborationServer(options =>
-{
-    options.ConnectionString =
-        builder.Configuration
-            .GetConnectionString("Redis");
-
-    options.ConnectionType =
-        CollaborationConnectionType.SignalR;
-});
-
-builder.Services.AddSingleton<
-    ICollaborationAdapter,
-    SpreadsheetCollaborativeAdaptor>();
-
-builder.Services.AddControllers();
-builder.Services.AddSignalR();
-
-var app = builder.Build();
-
-app.UseRouting();
-app.MapControllers();
-app.MapCollaborationServer();
-
-app.Run();
-```
-
-### Collaboration Options
-
-| Option | Description |
-|---|---|
-| `ConnectionString` | Redis connection string |
-| `ConnectionType` | SignalR or WebSocket transport |
-| `SaveThreshold` | Action count before save processing starts. Default: `100` |
-
-### Required Components
-
-- `Syncfusion.Collaborator.Server.AspNet.Core`
-- Redis
-- SignalR or WebSocket
-- SpreadsheetEditor Collaboration Adapter
-
-For Collaboration Server setup, Redis configuration, adapter implementation, endpoint registration, and deployment details, refer to the ASP.NET Core Collaboration Server documentation.
-
----
-
-## Required Server APIs
-
-The Collaboration Server should expose the following SpreadsheetEditor collaboration endpoints.
-
-| API | Description |
-|------|-------------|
-| `ImportFile` | Loads workbook data and current server version |
-| `UpdateAction` | Processes and broadcasts workbook actions |
-| `UpdateSelection` | Synchronizes active cell and selection information |
-| `GetActionsFromServer` | Returns missed actions for synchronization |
-
----
-
-## Server Adapter
-
-Implement `ICollaborationAdapter` to transform concurrent Spreadsheet operations and process queued save requests.
+Register the Spreadsheet-specific `ICollaborationAdapter` and the MVC Collaboration Server once during application startup. Select `WebSocket`; do not configure SignalR for this MVC setup.
 
 ```csharp
-public void TransformOperations(
-    List<CollaborationAction> actions)
+namespace WebApplication1
 {
-    List<ActionInfo> spreadsheetActions =
-        actions
-            .Select(action =>
-                MapGenericToControlAction(action)
-                as ActionInfo)
-            .Where(action => action != null)
-            .ToList();
-
-    if (
-        CollaborativeEditingHandler
-            .TransformOperations(
-                spreadsheetActions))
+    public class MvcApplication : HttpApplication
     {
-        ActionInfo transformedAction =
-            spreadsheetActions.Last();
-
-        actions.Last().Data =
-            JsonConvert.SerializeObject(
-                transformedAction.Operations);
+        protected void Application_Start()
+        {
+            AreaRegistration.RegisterAllAreas();
+            GlobalConfiguration.Configure(WebApiConfig.Register);
+            FilterConfig.RegisterGlobalFilters(GlobalFilters.Filters);
+            RouteConfig.RegisterRoutes(RouteTable.Routes);
+            BundleConfig.RegisterBundles(BundleTable.Bundles);
+            ServiceCollectionExtensions.RegisterAdapter(
+                new SpreadsheetCollaborativeAdaptor());
+            ServiceCollectionExtensions.AddCollaborationServer(options =>
+            {
+                options.ConnectionString = "Your Redis Connection string";
+                options.ConnectionType = CollaborationConnectionType.WebSocket;
+            });
+        }
     }
 }
 ```
+
+**Placeholders**
+- `"Your Redis Connection string"` → Replace with `{redisConnectionString}`
+
+**Settings**
+- `ConnectionString` — Redis connection string
+- `ConnectionType` — `CollaborationConnectionType.WebSocket` (MVC supports WebSocket only)
+
+---
+
+### Mount the WebSocket endpoint (Startup.cs)
+
+```csharp
+namespace WebApplication1
+{
+    public class Startup
+    {
+        public void Configuration(IAppBuilder app)
+        {
+            app.Map("/ws", map =>
+            {
+                map.Run(context =>
+                {
+                    var httpContext = HttpContext.Current;
+                    if (httpContext == null)
+                    {
+                        context.Response.StatusCode = 500;
+                        return Task.CompletedTask;
+                    }
+                    if (!httpContext.IsWebSocketRequest)
+                    {
+                        context.Response.StatusCode = 400;
+                        return context.Response.WriteAsync(
+                            "WebSocket connection required.");
+                    }
+                    httpContext.AcceptWebSocketRequest(
+                        ServiceCollectionExtensions
+                            .MapCollaborationServer());
+                    return Task.CompletedTask;
+                });
+            });
+        }
+    }
+}
+```
+
+### Implement the Spreadsheet collaboration adapter
+
+The adapter translates Spreadsheet actions to the common collaboration format, transforms concurrent operations, and queues save requests. Add `Adapters/SpreadsheetCollaborativeAdaptor.cs`:
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
+using Syncfusion.Collaboration.Core.Interfaces;
+using Syncfusion.Collaboration.Core.Models;
+using Syncfusion.Collaboration.Core.Services;
+using Syncfusion.EJ2.Spreadsheet;
+namespace WebApplication1.Adapters
+{
+    public class SpreadsheetCollaborativeAdaptor : ICollaborationAdapter
+    {
+        private static readonly JsonSerializerSettings OperationSettings =
+            new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore,
+                ContractResolver = new DefaultContractResolver
+                {
+                    NamingStrategy = new CamelCaseNamingStrategy()
+                }
+            };
+        public CollaborationAction MapControlToGenericAction(
+            object controlAction)
+        {
+            var action = (ActionInfo)controlAction;
+            return new CollaborationAction
+            {
+                RoomName = action.RoomName,
+                ConnectionId = action.ConnectionId,
+                CurrentUser = action.CurrentUser,
+                Version = action.Version,
+                ClientVersion = action.ClientVersion,
+                IsTransformed = action.IsTransformed,
+                Data = JsonConvert.SerializeObject(
+                    action.Operations,
+                    OperationSettings)
+            };
+        }
+        public object MapGenericToControlAction(
+            CollaborationAction action)
+        {
+            return new ActionInfo
+            {
+                RoomName = action.RoomName,
+                ConnectionId = action.ConnectionId,
+                CurrentUser = action.CurrentUser,
+                Version = action.Version,
+                ClientVersion = action.ClientVersion,
+                IsTransformed = action.IsTransformed,
+                Operations =
+                    JsonConvert.DeserializeObject<List<SpreadsheetOperation>>(
+                        action.Data,
+                        OperationSettings)
+            };
+        }
+        public void TransformOperations(
+            List<CollaborationAction> actions)
+        {
+            if (actions == null || actions.Count < 2)
+            {
+                return;
+            }
+            var spreadsheetActions = actions
+                .Select(action =>
+                    (ActionInfo)MapGenericToControlAction(action))
+                .ToList();
+            if (CollaborativeEditingHandler.TransformOperations(
+                    spreadsheetActions))
+            {
+                var transformedAction = spreadsheetActions.Last();
+                actions.Last().Data = JsonConvert.SerializeObject(
+                    transformedAction.Operations,
+                    OperationSettings);
+                actions.Last().IsTransformed =
+                    transformedAction.IsTransformed;
+            }
+        }
+        public async Task SaveOperationsAsync(
+            List<CollaborationAction> actions,
+            string roomName,
+            bool partialSave)
+        {
+            if (actions == null || actions.Count == 0 ||
+                string.IsNullOrWhiteSpace(roomName))
+            {
+                return;
+            }
+            var request = new SaveRequest
+            {
+                Actions = actions,
+                PartialSave = partialSave,
+                RoomName = roomName
+            };
+            var queue =
+                CollaborationServiceContainer.Resolve<IBackgroundTaskQueue>();
+            await queue.QueueBackgroundWorkItemAsync(request);
+        }
+        public async Task ProcessSaveRequestAsync(
+            SaveRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var workbookPath =
+                WebApplication1.Controllers.CollaborativeEditingController
+                    .GetRoomWorkbookPath(request.RoomName);
+            var temporaryPath = workbookPath + "." +
+                System.Guid.NewGuid().ToString("N") + ".xlsx";
+            using (var engine = new ExcelEngine())
+            {
+                var workbook =
+                    engine.Excel.Workbooks.Open(workbookPath);
+                try
+                {
+                    var actions = request.Actions
+                        .Select(action =>
+                            (ActionInfo)MapGenericToControlAction(action))
+                        .OrderBy(action => action.Version)
+                        .ToList();
+                    if (actions.Count > 1)
+                    {
+                        CollaborativeEditingHandler.TransformOperations(
+                            actions);
+                    }
+                    var handler =
+                        new CollaborativeEditingHandler(workbook);
+                    foreach (var action in actions)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        handler.UpdateAction(action);
+                    }
+                    workbook.SaveAs(temporaryPath);
+                }
+                finally
+                {
+                    workbook.Close();
+                }
+            }
+            // Replace the room workbook before clearing its saved action log.
+            System.IO.File.Replace(temporaryPath, workbookPath, null);
+            var actionService =
+                CollaborationServiceContainer.Resolve<IActionService>();
+            await actionService.ClearRecordsAsync(
+                request.RoomName,
+                request.PartialSave);
+        }
+    }
+}
+```
+
+`ProcessSaveRequestAsync` applies each queued action to the room workbook, replaces the persisted file, and only then clears the processed action records. In a multi-server deployment, replace the local `App_Data` room files with shared durable storage.
+
+### Add the collaboration API controller
+
+The client adapter calls `ImportFile`, `UpdateAction`, and `GetActionsFromServer`. Spreadsheet presence also uses `UpdateSelection`, `GetRoomSelections`, and `RemoveUserSelection`. Implement these routes in a Web API 2 controller. Each room starts from `App_Data/Sample.xlsx`; subsequent save batches are applied to that room's workbook under `App_Data/Collaboration`.
+
+```csharp
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Hosting;
+using System.Web.Http;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
+using Syncfusion.Collaboration.Core.Interfaces;
+using Syncfusion.Collaboration.Core.Models;
+using Syncfusion.Collaboration.Core.Services;
+using Syncfusion.Collaboration.Core.Transports;
+using Syncfusion.EJ2.Spreadsheet;
+using Syncfusion.XlsIO;
+namespace WebApplication1.Controllers
+{
+    [RoutePrefix("api/CollaborativeEditing")]
+    public class CollaborativeEditingController : ApiController
+    {
+        private static readonly Regex ValidRoomName =
+            new Regex(@"^[A-Za-z0-9_-]{1,64}$");
+        private static readonly ConcurrentDictionary<string,
+            ConcurrentDictionary<string, SpreadsheetSelectionInfo>>
+            RoomSelections =
+                new ConcurrentDictionary<string,
+                    ConcurrentDictionary<string, SpreadsheetSelectionInfo>>();
+        private static readonly object RoomWorkbookInitializationLock =
+            new object();
+        private static readonly JsonSerializerSettings JsonSettings =
+            new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore,
+                ContractResolver = new DefaultContractResolver
+                {
+                    NamingStrategy = new CamelCaseNamingStrategy()
+                }
+            };
+        private readonly IActionService actionService;
+        private readonly ICollaborationAdapter adapter;
+        private readonly IActiveTransport transport;
+        public CollaborativeEditingController()
+        {
+            actionService =
+                CollaborationServiceContainer.Resolve<IActionService>();
+            adapter =
+                CollaborationServiceContainer.Resolve<ICollaborationAdapter>();
+            transport =
+                CollaborationServiceContainer.Resolve<IActiveTransport>();
+        }
+        [HttpPost]
+        [Route("ImportFile")]
+        public async Task<HttpResponseMessage> ImportFile(
+            [FromBody] ImportFileRequest request)
+        {
+            if (request == null || !IsValidRoom(request.roomName))
+            {
+                return Request.CreateErrorResponse(
+                    HttpStatusCode.BadRequest,
+                    "A valid roomName is required.");
+            }
+            try
+            {
+                var workbookPath =
+                    GetRoomWorkbookPath(request.roomName);
+                var pending = await actionService.GetPendingOperationsAsync(
+                    request.roomName, 0, -1);
+                var actions = pending
+                    .Select(item =>
+                        (ActionInfo)adapter.MapGenericToControlAction(item))
+                    .OrderBy(action => action.Version)
+                    .ToList();
+                using (var engine = new ExcelEngine())
+                {
+                    var workbook =
+                        engine.Excel.Workbooks.Open(workbookPath);
+                    try
+                    {
+                        if (actions.Count > 0)
+                        {
+                            var handler =
+                                new CollaborativeEditingHandler(workbook);
+                            foreach (var action in actions)
+                            {
+                                handler.UpdateAction(action);
+                            }
+                        }
+                        using (var stream = new MemoryStream())
+                        {
+                            workbook.SaveAs(stream);
+                            var file = new HttpPostedFileAdapter(
+                                stream.ToArray(),
+                                "Sample.xlsx");
+                            var sfdt = Workbook.Open(new OpenRequest
+                            {
+                                File = new HttpPostedFileBase[] { file }
+                            });
+                            var content = new DocumentContent
+                            {
+                                sfdt = sfdt,
+                                version = actions.Count == 0
+                                    ? 0
+                                    : actions.Max(action => action.Version)
+                            };
+                            return Request.CreateResponse(
+                                HttpStatusCode.OK, content);
+                        }
+                    }
+                    finally
+                    {
+                        workbook.Close();
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                Trace.TraceError(
+                    "Spreadsheet import failed: {0}", exception);
+                return Request.CreateErrorResponse(
+                    HttpStatusCode.InternalServerError,
+                    "The workbook could not be loaded.");
+            }
+        }
+        [HttpPost]
+        [Route("UpdateAction")]
+        public async Task<IHttpActionResult> UpdateAction(
+            [FromBody] ActionInfo request)
+        {
+            if (request == null || !IsValidRoom(request.RoomName))
+            {
+                return BadRequest("A valid roomName is required.");
+            }
+            var genericAction =
+                adapter.MapControlToGenericAction(request);
+            var updated = await actionService.AddOperationAsync(
+                genericAction, adapter);
+            if (updated == null)
+            {
+                return InternalServerError();
+            }
+            var spreadsheetAction =
+                (ActionInfo)adapter.MapGenericToControlAction(updated);
+            await transport.SendToGroupAsync(
+                request.RoomName, "action", spreadsheetAction);
+            return Ok(spreadsheetAction);
+        }
+        [HttpPost]
+        [Route("GetActionsFromServer")]
+        public async Task<IHttpActionResult> GetActionsFromServer(
+            [FromBody] ActionInfo request)
+        {
+            if (request == null || !IsValidRoom(request.RoomName))
+            {
+                return BadRequest("A valid roomName is required.");
+            }
+            var pending =
+                await actionService.GetEffectivePendingVersionAsync(
+                    request.RoomName, request.Version);
+            var actions = pending
+                .Select(item =>
+                    (ActionInfo)adapter.MapGenericToControlAction(item))
+                .Where(action => action.Version > request.Version)
+                .OrderBy(action => action.Version)
+                .ToList();
+            var response = Request.CreateResponse(HttpStatusCode.OK);
+            response.Content = new StringContent(
+                JsonConvert.SerializeObject(actions, JsonSettings),
+                System.Text.Encoding.UTF8,
+                "application/json");
+            return ResponseMessage(response);
+        }
+        [HttpPost]
+        [Route("UpdateSelection")]
+        public async Task<IHttpActionResult> UpdateSelection(
+            [FromBody] SpreadsheetSelectionInfo request)
+        {
+            if (request == null || !IsValidRoom(request.RoomName) ||
+                string.IsNullOrWhiteSpace(request.ConnectionId))
+            {
+                return BadRequest("Valid room and connection identifiers are required.");
+            }
+            var selections = RoomSelections.GetOrAdd(
+                request.RoomName,
+                _ => new ConcurrentDictionary<string, SpreadsheetSelectionInfo>());
+            selections[request.ConnectionId] = request;
+            await transport.SendToGroupAsync(
+                request.RoomName, "action", request);
+            return Ok(request);
+        }
+        [HttpGet]
+        [Route("GetRoomSelections/{roomName}")]
+        public IHttpActionResult GetRoomSelections(string roomName)
+        {
+            if (!IsValidRoom(roomName))
+            {
+                return BadRequest("A valid roomName is required.");
+            }
+            ConcurrentDictionary<string, SpreadsheetSelectionInfo> selections;
+            var result = RoomSelections.TryGetValue(roomName, out selections)
+                ? selections.Values.ToList()
+                : new List<SpreadsheetSelectionInfo>();
+            return Ok(result);
+        }
+        [HttpPost]
+        [Route("RemoveUserSelection")]
+        public IHttpActionResult RemoveUserSelection(
+            [FromBody] RemoveSelectionRequest request)
+        {
+            if (request == null || !IsValidRoom(request.roomName) ||
+                string.IsNullOrWhiteSpace(request.connectionId))
+            {
+                return BadRequest("Valid room and connection identifiers are required.");
+            }
+            ConcurrentDictionary<string, SpreadsheetSelectionInfo> selections;
+            if (RoomSelections.TryGetValue(request.roomName, out selections))
+            {
+                SpreadsheetSelectionInfo removed;
+                selections.TryRemove(request.connectionId, out removed);
+            }
+            return Ok();
+        }
+        private static bool IsValidRoom(string roomName)
+        {
+            return !string.IsNullOrWhiteSpace(roomName) &&
+                ValidRoomName.IsMatch(roomName);
+        }
+        public static string GetRoomWorkbookPath(string roomName)
+        {
+            if (!IsValidRoom(roomName))
+            {
+                throw new ArgumentException(
+                    "Invalid collaboration room name.", "roomName");
+            }
+            var appDataPath =
+                HostingEnvironment.MapPath("~/App_Data");
+            if (string.IsNullOrEmpty(appDataPath))
+            {
+                throw new InvalidOperationException(
+                    "The App_Data directory could not be resolved.");
+            }
+            var sourcePath =
+                Path.Combine(appDataPath, "Sample.xlsx");
+            if (!File.Exists(sourcePath))
+            {
+                throw new FileNotFoundException(
+                    "The source workbook was not found.", sourcePath);
+            }
+            var roomDirectory =
+                Path.Combine(appDataPath, "Collaboration");
+            Directory.CreateDirectory(roomDirectory);
+            var roomPath =
+                Path.Combine(roomDirectory, roomName + ".xlsx");
+            lock (RoomWorkbookInitializationLock)
+            {
+                if (!File.Exists(roomPath))
+                {
+                    File.Copy(sourcePath, roomPath);
+                }
+            }
+            return roomPath;
+        }
+        public class ImportFileRequest
+        {
+            public string fileName { get; set; }
+            public string roomName { get; set; }
+        }
+        public class DocumentContent
+        {
+            public int version { get; set; }
+            public string sfdt { get; set; }
+        }
+        public class RemoveSelectionRequest
+        {
+            public string roomName { get; set; }
+            public string connectionId { get; set; }
+        }
+    }
+    public class HttpPostedFileAdapter : System.Web.HttpPostedFileBase
+    {
+        private readonly byte[] fileBytes;
+        public HttpPostedFileAdapter(byte[] fileBytes, string fileName)
+        {
+            this.fileBytes = fileBytes;
+            FileName = fileName;
+        }
+        public override int ContentLength
+        {
+            get { return fileBytes.Length; }
+        }
+        public override string FileName { get; }
+        public override Stream InputStream
+        {
+            get { return new MemoryStream(fileBytes); }
+        }
+    }
+}
+```
+
+Register the API controllers with Web API 2 attribute routing as shown in `WebApiConfig.Register`. This uses the MVC `HttpPostedFileBase[]` shape required by `OpenRequest.File`. Keep the uploader's request content type and the workbook download response aligned with the Spreadsheet SDK version in use.
+
+For general Collaboration Server concepts and public interfaces, see the [Collaboration Server documentation](https://help.syncfusion.com/document-processing/collaborator/collaboration-server).
 
 ---
 
@@ -517,37 +931,10 @@ Collaborative editing supports synchronization of:
 
 ---
 
-## Placeholders
-
-| Placeholder | Description | Example |
-|---|---|---|
-| `[ROOM_NAME]` | Collaboration room identifier | `'sales-team'` |
-| `[SERVICE_URL]` | Collaboration server endpoint | `'https://your-service-url/'` |
-| `[USER_NAME]` | User display name | `'John Doe'` |
-| `[REDIS_CONNECTION_STRING]` | Redis connection string | `'localhost:6379'` |
-
-### Documentation Link
-
-Refer to the following documentation link to configure the collaboration server for collaborative editing:
-
-https://help.syncfusion.com/document-processing/collaborator/collaboration-server
-
-### GitHub Reference
-
-Refer to the following GitHub reference for collaborative editing with Spreadsheet:
-
-https://github.com/SyncfusionExamples/Spreadsheet-Collaborative-Editing
-
 ## Notes
 
-- Install the `@syncfusion/ej2-collaborator` package before enabling collaborative editing.
-- Inject the collaborative editing module before creating the Spreadsheet component.
-- Set `enableCollaborativeEditing` to `true`.
-- All participating users must join the same room ID.
-- SignalR and WebSocket transports are supported.
-- The client and server must use the same connection type.
-- Redis is required for collaboration action and version storage.
-- Connected users can view participant selections and editing presence.
-- Missed actions are automatically recovered based on server version information.
-- Users joining an existing room receive the latest workbook state.
-- Undo and redo history is maintained locally and is not synchronized between users.
+- Install `@syncfusion/ej2-collaborator` on the client and configure its `connectionType` as `websocket` to match the MVC server.
+- All participants must use the same server URL and room ID.
+- Redis stores collaboration action and version state; persist workbook changes separately before clearing processed actions.
+- The sample in-memory selection dictionary is process-local; use a shared store if presence must span multiple web servers.
+- Users joining an existing room load its current workbook state and recover missed actions from the server.
