@@ -4,7 +4,7 @@ description: Use this skill for Angular apps needing Excel-like UI using the Syn
 compatibility: Angular supported version >= 12.x+, Node version >= 14.0.0+ (NPM Package Manager)
 metadata:
   author: Syncfusion Inc
-  version: "34.1.29"
+  version: "36.1.28"
 ---
 
 # Syncfusion Angular Spreadsheet Editor

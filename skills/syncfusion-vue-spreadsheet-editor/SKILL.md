@@ -4,7 +4,7 @@ description: Use this skill for Vue apps needing Excel-like UI using the Syncfus
 compatibility: Vue supported version >= 2.6+, Node version >= 16+ (NPM Package Manager)
 metadata:
   author: Syncfusion Inc
-  version: "34.1.29"
+  version: "36.1.28"
 ---
 
 # Syncfusion Vue Spreadsheet Editor
